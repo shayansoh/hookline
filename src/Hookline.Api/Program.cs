@@ -1,16 +1,36 @@
+using Hookline.Api.Data;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();       // generates an OpenAPI (Swagger) document
-builder.Services.AddHealthChecks();  // built-in health check service
+var connectionString = builder.Configuration.GetConnectionString("Hookline")
+    ?? throw new InvalidOperationException("Connection string 'Hookline' is not configured.");
+
+builder.Services.AddDbContext<HooklineDbContext>(options =>
+    options.UseNpgsql(connectionString)
+           .UseSnakeCaseNamingConvention());
+
+builder.Services.AddOpenApi();
+
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<HooklineDbContext>(tags: ["ready"]);
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();                // serves /openapi/v1.json in dev only
+    app.MapOpenApi();
 }
 
-app.MapHealthChecks("/health");      // liveness probe, used later by Kubernetes (wk10+)
-app.MapGet("/", () => Results.Ok(new { service = "hookline", version = "0.1.0" }));
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false,
+});
+
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+});
 
 app.Run();
