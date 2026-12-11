@@ -175,10 +175,20 @@ namespace Hookline.Api.Data.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("url");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
                     b.HasKey("Id")
                         .HasName("pk_subscribers");
 
-                    b.ToTable("subscribers", (string)null);
+                    b.ToTable("subscribers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_subscribers_version", "version >= 1");
+                        });
                 });
 
             modelBuilder.Entity("Hookline.Api.Domain.WebhookEvent", b =>
@@ -249,6 +259,41 @@ namespace Hookline.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_delivery_attempts_deliveries_delivery_id");
+                });
+
+            modelBuilder.Entity("Hookline.Api.Domain.Subscriber", b =>
+                {
+                    b.OwnsMany("Hookline.Api.Domain.Subscription", "Subscriptions", b1 =>
+                        {
+                            b1.Property<Guid>("SubscriberId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("subscriber_id");
+
+                            b1.Property<string>("EventType")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("event_type");
+
+                            b1.Property<DateTimeOffset>("CreatedAt")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at")
+                                .HasDefaultValueSql("now()");
+
+                            b1.HasKey("SubscriberId", "EventType")
+                                .HasName("pk_subscriptions");
+
+                            b1.HasIndex("EventType")
+                                .HasDatabaseName("ix_subscriptions_event_type");
+
+                            b1.ToTable("subscriptions", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("SubscriberId")
+                                .HasConstraintName("fk_subscriptions_subscribers_subscriber_id");
+                        });
+
+                    b.Navigation("Subscriptions");
                 });
 
             modelBuilder.Entity("Hookline.Api.Domain.Delivery", b =>
